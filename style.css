@@ -67,11 +67,15 @@ section > h2{font-size:13px; text-transform:uppercase; letter-spacing:.09em; col
 .kpi .val{font-size:27px; font-weight:680; margin:6px 0 2px; letter-spacing:-.02em}
 .kpi .val small{font-size:15px; font-weight:500; color:var(--mut); letter-spacing:0}
 .kpi .hint{font-size:13px; color:var(--mut)}
-.kpi.ok{background:#2e7d5b; border-color:#2e7d5b}
-.kpi.warn{background:#f5c518; border-color:#f5c518}
-.kpi.bad{background:#c62828; border-color:#c62828}
-.kpi.ok *,.kpi.bad *,.kpi.ok .val small,.kpi.bad .val small{color:#fff}
+/* Lo stato del consumo si deve vedere da lontano: colori pieni, non sfumature.
+   Il testo segue il fondo — scuro sul verde e sul giallo, bianco sul rosso. */
+.kpi.ok{background:#66cc00; border-color:#66cc00}
+.kpi.warn{background:#ffff00; border-color:#ffff00}
+.kpi.bad{background:#ff0000; border-color:#ff0000}
+.kpi.ok *,.kpi.ok .val small{color:#152b00}
 .kpi.warn *,.kpi.warn .val small{color:#2b2200}
+.kpi.bad *,.kpi.bad .val small{color:#fff}
+.kpi.bad .lab,.kpi.bad .hint{font-weight:600}
 
 .tag{display:inline-block; font-size:12px; font-weight:600; padding:2px 9px; border-radius:999px}
 .tag.ok{background:var(--okbg); color:var(--ok)}
