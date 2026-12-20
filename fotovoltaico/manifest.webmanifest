@@ -1,6 +1,6 @@
 {
- "name": "Fotovoltaico",
- "short_name": "Fotovoltaico",
+ "name": "Energia",
+ "short_name": "Energia",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
@@ -26,5 +26,5 @@
    "purpose": "any"
   }
  ],
- "id": "./"
+ "id": "/casa-cocis/fotovoltaico/"
 }

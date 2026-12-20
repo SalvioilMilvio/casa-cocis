@@ -4,7 +4,9 @@ Cruscotto di casa, pubblicato con GitHub Pages.
 
 - **Acqua** (`privata/`) — letture dei contatori, consumi, ripartizione delle bollette
   SMAT fra le quattro utenze del condominio. Chiede una password.
-- **Energia** (`fotovoltaico/`) — bilancio fotovoltaico, bollette Edison. Pagina aperta.
+- **Energia** (`fotovoltaico/`) — bilancio fotovoltaico, bollette Edison. Chiede una
+  password propria, diversa da quella dell'acqua: la pagina sta cifrata in
+  `pagina.cifrata.json` e si apre solo nel browser.
 - **Inserimento letture** (`carica/`) — un link personale per condomino, che apre
   tutti e cinque i contatori: si parte dal proprio, ma chi fa il giro li scrive
   tutti. Il link dice chi sta inserendo, non limita cosa può inserire.
