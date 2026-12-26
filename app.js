@@ -127,7 +127,24 @@ function letturaVicina(serie, data, giorni = GIORNI_CONFINE) {
   return scelta;
 }
 
-function ripartizione(b, utenti, individuali, confinePrec) {
+/* La lettura del generale in vigore a una data: qui non serve la finestra dei
+   quindici giorni, perche' il generale si legge a inizio mese e basta l'ultima. */
+/* Quanti giorni il contatore generale copre in meno dei quattro individuali.
+   Positivo: il generale si ferma prima, quindi segna di meno ed e' normale che
+   la parte comune venga bassa o negativa — e' da dire, non e' un allarme.
+   Negativo o zero: il generale copre tutto, quindi una parte comune negativa
+   e' un errore di lettura vero e va denunciato. */
+function scartoGenerale(ga, gb, dal, al) {
+  const g = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000);
+  return { manca: g(al, gb.data) - g(dal, ga.data), al: g(al, gb.data) };
+}
+
+function letturaFinoA(serie, data) {
+  const fino = (serie || []).filter(r => r.data <= data);
+  return fino.length ? fino[fino.length - 1] : null;
+}
+
+function ripartizione(b, utenti, individuali, confinePrec, generale) {
   const righe = [], mancanti = [];
   for (const u of utenti) {
     const a = letturaVicina(individuali[u.id], b.confine);
@@ -143,7 +160,16 @@ function ripartizione(b, utenti, individuali, confinePrec) {
     r.quota = tot ? r.mc / tot : 0;
     r.importo = b.importo * r.quota;
   });
-  return { righe, tot, comune: b.mc - tot, dal: confinePrec, al: b.confine, mancanti };
+  /* La parte comune si misura contro il contatore generale sullo STESSO periodo.
+     Confrontarla con i mc fatturati darebbe un falso allarme: la bolletta copre
+     altre date, perche' i contatori individuali si leggono quando la bolletta arriva. */
+  const ga = confinePrec ? letturaFinoA(generale, confinePrec) : null;
+  const gb = letturaFinoA(generale, b.confine);
+  const genMc = ga && gb ? gb.lettura - ga.lettura : null;
+  const comune = genMc === null ? null : genMc - tot;
+  const sc = ga && gb ? scartoGenerale(ga, gb, confinePrec, b.confine) : null;
+  return { righe, tot, genMc, comune, scarto: sc, genAl: gb ? gb.data : null,
+    dal: confinePrec, al: b.confine, mancanti };
 }
 
 /* ----------------------------------------------------------------- sezioni */
@@ -159,9 +185,14 @@ function sezStato(d, genNuovo, perGen, ultimoGiro) {
   const g = ultimoGiro;
   if (g) {
     const q = g.comune / g.genMc;
-    const dove = `dal ${dataIT(g.dal)} al ${dataIT(g.al)}, ultimo periodo in cui
-      tutti e quattro i contatori sono stati letti lo stesso giorno`;
-    if (g.comune < 0) {
+    const dove = `dal ${dataIT(g.dal)} al ${dataIT(g.al)}, fra le ultime due tornate
+      complete di letture`;
+    if (g.scarto.manca > 2) {
+      avvisi += `<div class="msg"><b>Parte comune indicativa al ${pct(q)}</b>
+        (${n0(g.comune)} mc su ${n0(g.genMc)}), ${dove}. Il generale è stato letto il
+        ${dataIT(g.genAl)}, ${g.scarto.al} giorni prima dei quattro contatori: il confronto
+        sarà esatto quando le due letture cadranno insieme.</div>`;
+    } else if (g.comune < 0) {
       avvisi += `<div class="msg bad"><b>I conti non tornano.</b> ${dove.replace(/^dal/, 'Dal')}:
         i quattro contatori segnano ${n0(g.tot)} mc contro i ${n0(g.genMc)} del generale,
         cioè più dell'intero. Qualche lettura è sbagliata.</div>`;
@@ -176,8 +207,8 @@ function sezStato(d, genNuovo, perGen, ultimoGiro) {
       const chi = g.spaiate.map(s => `${esc(s.nome)} il ${dataIT(s.data)}`).join(', ');
       avvisi += `<div class="msg warn"><b>Letture più recenti non allineate.</b> Dopo il
         ${dataIT(g.al)} i contatori sono stati letti in giorni diversi (${chi}), così la parte
-        comune del periodo in corso non è calcolabile. Per il prossimo conguaglio vanno letti
-        tutti e quattro lo stesso giorno.</div>`;
+        comune del periodo in corso non è calcolabile. Perché facciano una tornata vanno
+        letti tutti e quattro nel giro di una quindicina di giorni.</div>`;
     }
   }
 
@@ -253,11 +284,41 @@ function sezUtenti(d) {
   </section>`;
 }
 
-function sezBollette(d) {
+/* Il confronto e' fra individuali e contatore generale sullo stesso periodo.
+   Un piccolo scarto negativo non e' un allarme: viene dai giorni che passano
+   fra la lettura del generale, a inizio mese, e quella dei quattro contatori. */
+function messaggioComune(r) {
+  if (r.comune === null) {
+    return `Parte comune non calcolabile: manca una lettura del contatore generale
+      in questo periodo.`;
+  }
+  if (r.scarto && r.scarto.manca > 2) {
+    return `Parte comune indicativa: ${n0(r.comune)} mc su ${n0(r.genMc)} letti sul generale.
+      Il contatore generale è stato letto il ${dataIT(r.genAl)}, ${r.scarto.al} giorni prima
+      dei quattro contatori, quindi il confronto non è esatto.`;
+  }
+  const q = r.genMc ? r.comune / r.genMc : 0;
+  if (q > .35) {
+    return `<b>Parte comune al ${pct(q)}</b> (${n0(r.comune)} mc su ${n0(r.genMc)} letti
+      sul generale): sopra il 35%, segno di una perdita o di una lettura sbagliata.`;
+  }
+  if (q < -.05) {
+    return `<b>I conti non tornano.</b> I quattro contatori segnano ${n0(-r.comune)} mc
+      in più del generale: le letture non sono allineate.`;
+  }
+  if (r.comune < 0) {
+    return `Parte comune praticamente nulla (${n0(r.comune)} mc su ${n0(r.genMc)} letti
+      sul generale): lo scarto viene dai giorni fra le due letture.`;
+  }
+  return `Parte comune e perdite: ${n0(r.comune)} mc su ${n0(r.genMc)} letti sul generale,
+    il ${pct(q)}, ripartiti in proporzione ai consumi.`;
+}
+
+function sezBollette(d, genNuovo) {
   // Le bollette stanno dalla piu' recente: quella prima e' la successiva nell'elenco.
   const carte = d.bollette.map((b, i) => {
     const prec = d.bollette[i + 1];
-    const r = ripartizione(b, d.utenti, d.individuali, prec ? prec.confine : b.confine_precedente);
+    const r = ripartizione(b, d.utenti, d.individuali, prec ? prec.confine : b.confine_precedente, genNuovo);
     const righe = r.righe.map(x => `<tr>
         <td>${esc(x.nome)}</td>
         <td class="let" title="letture del ${dataIT(x.dal)} e del ${dataIT(x.al)}">${n0(x.da)} → ${n0(x.a)}</td>
@@ -289,10 +350,7 @@ function sezBollette(d) {
           ? `<b>Fuori dal conto: ${r.mancanti.map(esc).join(', ')}</b>, senza letture
              a meno di ${GIORNI_CONFINE} giorni da uno dei due confini.`
           : ''}
-        ${r.comune >= 0
-          ? `Parte comune e perdite: ${n0(r.comune)} mc, ripartiti in proporzione ai consumi.`
-          : `Attenzione: i contatori individuali segnano ${n0(-r.comune)} mc in più
-             di quelli fatturati, segno che le letture non erano dello stesso giorno.`}
+        ${messaggioComune(r)}
       </div>
     </div>`;
   }).join('');
@@ -377,16 +435,27 @@ function sezStorico(d, perGen, genVecchio) {
 /* Un "giro completo" è una data in cui tutti e quattro i contatori sono stati letti.
    La parte comune ha senso solo fra due giri completi: confrontare periodi di
    lunghezza diversa darebbe un numero senza significato. */
+/* Una "tornata" e' un giro di letture dei quattro contatori. Non si riescono mai
+   a leggere lo stesso giorno, quindi le date vicine entro la finestra fanno parte
+   dello stesso giro; la tornata prende la data dell'ultima lettura del gruppo.
+   Un giro e' completo se tutti e quattro hanno letto dentro quel gruppo. */
 function giriCompleti(d) {
   const ids = d.utenti.map(u => u.id);
-  const perData = {};
-  ids.forEach(id => (d.individuali[id] || []).forEach(x => {
-    (perData[x.data] = perData[x.data] || {})[id] = x.lettura;
-  }));
-  return Object.keys(perData)
-    .filter(dt => ids.every(id => perData[dt][id] !== undefined))
-    .sort()
-    .map(dt => ({ data: dt, letture: perData[dt] }));
+  const date = [...new Set(ids.flatMap(id => (d.individuali[id] || []).map(x => x.data)))].sort();
+  const gruppi = [];
+  for (const dt of date) {
+    const ultimo = gruppi[gruppi.length - 1];
+    const vicino = ultimo && (Date.parse(dt) - Date.parse(ultimo[0])) / 86400000 <= GIORNI_CONFINE;
+    if (vicino) ultimo.push(dt); else gruppi.push([dt]);
+  }
+  return gruppi.map(g => {
+    const data = g[g.length - 1], letture = {};
+    for (const id of ids) {
+      const r = (d.individuali[id] || []).filter(x => g.includes(x.data)).pop();
+      if (r) letture[id] = r.lettura;
+    }
+    return ids.every(id => letture[id] !== undefined) ? { data, letture } : null;
+  }).filter(Boolean);
 }
 
 function ultimoConfronto(d, genNuovo) {
@@ -394,10 +463,13 @@ function ultimoConfronto(d, genNuovo) {
   if (giri.length < 2) return null;
   const a = giri[giri.length - 2], b = giri[giri.length - 1];
   const tot = d.utenti.reduce((s, u) => s + (b.letture[u.id] - a.letture[u.id]), 0);
-  const ga = genNuovo.find(g => g.data === a.data);
-  const gb = genNuovo.find(g => g.data === b.data);
+  // Il generale si legge a inizio mese, quasi mai lo stesso giorno della tornata:
+  // vale l'ultima lettura in vigore a quella data, come fa il foglio Excel.
+  const ga = letturaFinoA(genNuovo, a.data);
+  const gb = letturaFinoA(genNuovo, b.data);
   if (!ga || !gb) return null;
   const genMc = gb.lettura - ga.lettura;
+  const scarto = scartoGenerale(ga, gb, a.data, b.data);
 
   // Letture individuali più recenti del giro completo: se ci sono, sono spaiate.
   const spaiate = d.utenti.map(u => {
@@ -405,7 +477,8 @@ function ultimoConfronto(d, genNuovo) {
     return dopo.length ? { nome: u.nome, data: dopo[dopo.length - 1].data } : null;
   }).filter(Boolean);
 
-  return { dal: a.data, al: b.data, tot, genMc, comune: genMc - tot, spaiate };
+  return { dal: a.data, al: b.data, tot, genMc, comune: genMc - tot, scarto,
+    genAl: gb.data, spaiate };
 }
 
 fetch('dati.json', { cache: 'no-store' })
@@ -421,7 +494,7 @@ fetch('dati.json', { cache: 'no-store' })
       sezStato(d, genNuovo, perGen, giro) +
       sezAndamento(perGen, d.note) +
       sezUtenti(d) +
-      sezBollette(d) +
+      sezBollette(d, genNuovo) +
       sezStorico(d, perGen, genVecchio);
 
     document.getElementById('aggiornato').textContent = dataIT(d.meta.aggiornato);

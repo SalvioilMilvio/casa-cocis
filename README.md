@@ -42,6 +42,28 @@ ripartizione è proporzionale e uno scarto comune si semplifica.
 Nello storico le righe che chiudono o aprono una bolletta sono evidenziate: sono
 le uniche letture da cui dipendono dei soldi.
 
+## La parte comune, e perché non è un allarme
+
+I quattro contatori individuali si leggono quando arriva la bolletta, cioè tre o
+quattro settimane dopo la fine del periodo fatturato; il contatore generale si
+legge a inizio mese. Le due misure quindi non coprono mai le stesse date.
+
+Per questo la parte comune **non si calcola contro i metri cubi fatturati** — quel
+confronto darebbe sempre un numero negativo, senza significato — ma contro il
+**contatore generale sullo stesso periodo**.
+
+Resta un caso da distinguere, ed è quello che prima produceva un falso allarme:
+
+- se il generale si ferma **prima** dei quattro contatori, segna per forza di meno,
+  e una parte comune bassa o leggermente negativa è normale. L'app lo dice
+  («parte comune indicativa») e spiega di quanti giorni;
+- se invece il generale copre **tutto** il periodo degli individuali e la parte
+  comune è comunque negativa, allora i quattro insieme segnano più dell'intero:
+  è fisicamente impossibile e c'è un errore di lettura. Lì l'allarme resta rosso.
+
+La discriminante è il segno di `scarto.manca` in `app.js`. Nei periodi sani la
+parte comune sta fra il 25% e il 28%; sopra il 35% c'è una perdita.
+
 Il contatore generale è stato sostituito nel 2024: le due serie sono marcate
 `"contatore": "vecchio"` e `"nuovo"` e non vanno sommate.
 
